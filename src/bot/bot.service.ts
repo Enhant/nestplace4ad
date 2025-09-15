@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { Telegraf, Markup, Context } from 'telegraf';
 import { ConfigService } from '@nestjs/config';
+import { RateLimiterService } from '../rate-limiter/rate-limiter.service';
 
 @Injectable()
 export class BotService implements OnModuleInit, OnModuleDestroy {
@@ -9,7 +10,10 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   private readonly MODERATION_CHAT_ID = process.env.MODERATION_CHAT_ID;
   private readonly PUBLIC_CHANNEL_ID = process.env.PUBLIC_CHANNEL_ID;
 
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    private rateLimiter: RateLimiterService,
+  ) {
     this.BOT_TOKEN = this.configService.get<string>('TELEGRAM_BOT_TOKEN');
     this.MODERATION_CHAT_ID =
       this.configService.get<string>('MODERATION_CHAT_ID');
@@ -54,7 +58,11 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
         ? `@${ctx.from.username}`
         : 'без юзернейма';
 
-      // Ignore bot commands
+      if (this.rateLimiter.isRateLimited(fromId)) {
+        await ctx.reply('⏳ Пожалуйста, не флудите. Подождите 60 секунд.');
+        return;
+      }
+
       if (
         'text' in message &&
         message.text &&
@@ -96,8 +104,8 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
 
     bot.action(/^APPROVE_\d+_\d+/, async (ctx) => {
       if (!('data' in ctx.callbackQuery)) return;
-      const data = ctx.callbackQuery.data!;
-      const [_, userId, msgId] = data.split('_');
+      const data = ctx.callbackQuery.data;
+      const [_, userId, msgId] = data.split('_') as [string, string, string];
       const messageId = parseInt(msgId);
 
       try {
@@ -133,7 +141,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
 
     bot.action(/^REJECT_\d+_\d+/, async (ctx) => {
       if (!('data' in ctx.callbackQuery)) return;
-      const data = ctx.callbackQuery.data!;
+      const data = ctx.callbackQuery.data;
       const [_, userId] = data.split('_');
 
       try {
@@ -145,7 +153,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
           '❌ К сожалению, ваше объявление не прошло модерацию.',
         );
       } catch (err) {
-        await ctx.reply('❌ Не удалось отправить уведомление.');
+        await ctx.reply('❌ Не удалось отправить уведомление.', err);
       }
     });
   }

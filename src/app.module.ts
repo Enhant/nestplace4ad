@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BotModule } from './bot/bot.module';
 import { ConfigModule } from '@nestjs/config';
+import { RateLimiterService } from './rate-limiter/rate-limiter.service';
 
 @Module({
   imports: [
@@ -11,6 +12,6 @@ import { ConfigModule } from '@nestjs/config';
     BotModule,
   ],
   controllers: [],
-  providers: [],
+  providers: [RateLimiterService],
 })
 export class AppModule {}
